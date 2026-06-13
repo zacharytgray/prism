@@ -1,0 +1,4 @@
+# waybar-theme: shell variable pointing to the waybar theme directory to use.
+# The actual waybar theme (config.jsonc + style.css) lives in the omarchy waybar-theme dir.
+# This file is a marker/reference used by omarchy-theme-set.
+WAYBAR_THEME=event-horizon

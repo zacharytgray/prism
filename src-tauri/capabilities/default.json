@@ -1,0 +1,70 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for the Prism main window: shell execution of the omarchy script set, scoped filesystem reads, and notifications.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-show",
+    "core:window:allow-hide",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-focus",
+    "core:event:default",
+    "core:path:default",
+    "core:app:default",
+    "notification:default",
+    "fs:allow-read-file",
+    "fs:allow-read-dir",
+    "fs:allow-exists",
+    {
+      "identifier": "fs:scope",
+      "allow": [
+        { "path": "$HOME/.config/omarchy/**" },
+        { "path": "$HOME/.config/prism/**" },
+        { "path": "$HOME/Pictures/**" },
+        { "path": "$HOME/.local/share/omarchy/**" }
+      ]
+    },
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "name": "omarchy-theme-refresh",
+          "cmd": "omarchy-theme-refresh",
+          "args": true
+        },
+        {
+          "name": "omarchy-theme-set",
+          "cmd": "omarchy-theme-set",
+          "args": true
+        },
+        {
+          "name": "omarchy-theme-bg-set",
+          "cmd": "omarchy-theme-bg-set",
+          "args": true
+        },
+        {
+          "name": "omarchy-theme-bg-next",
+          "cmd": "omarchy-theme-bg-next",
+          "args": true
+        },
+        {
+          "name": "systemctl",
+          "cmd": "systemctl",
+          "args": true
+        },
+        {
+          "name": "notify-send",
+          "cmd": "notify-send",
+          "args": true
+        },
+        {
+          "name": "hyprctl",
+          "cmd": "hyprctl",
+          "args": true
+        }
+      ]
+    }
+  ]
+}

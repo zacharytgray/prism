@@ -1,0 +1,24 @@
+[Unit]
+Description=Prism — wallpaper-driven Omarchy theme manager (GUI daemon + tray)
+Documentation=https://github.com/zacharytgray/prism
+# Only meaningful inside a graphical (Hyprland/Wayland) session.
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+# webkitgtk's DMABUF renderer crashes / hits Wayland protocol errors on NVIDIA under Hyprland.
+# The binary also self-sets this, but declaring it here covers the very first webview spawn.
+Environment=WEBKIT_DISABLE_DMABUF_RENDERER=1
+# Launched with no subcommand -> runs as the long-lived GUI daemon (single-instance + SNI tray).
+ExecStart=%h/.local/bin/prism
+# Graceful stop: the daemon traps SIGTERM, removes its PID file, and exits cleanly.
+KillSignal=SIGTERM
+TimeoutStopSec=10
+Restart=on-failure
+RestartSec=3
+# Wayland apps need the session bus + display env; `systemctl --user import-environment`
+# (run by install.sh / Hyprland autostart) seeds WAYLAND_DISPLAY etc. into the user manager.
+
+[Install]
+WantedBy=graphical-session.target

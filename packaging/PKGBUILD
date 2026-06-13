@@ -1,0 +1,46 @@
+# Maintainer: Zachary Gray <zacharytgray@gmail.com>
+pkgname=prism
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Wallpaper-driven dynamic theming + visual theme editor for Omarchy (Hyprland)"
+arch=('x86_64')
+url="https://github.com/zacharytgray/prism"
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'imagemagick' 'swaybg')
+makedepends=('rust' 'cargo' 'npm' 'nodejs')
+optdepends=('waybar: system tray / custom status module'
+            'mako: themed notifications'
+            'hyprland: window manager this theme targets')
+# Build from the repo this PKGBUILD ships in. For a release tarball, set a `source=()` instead.
+options=('!lto')
+
+build() {
+    cd "${startdir}/.."
+    npm install
+    npm run build
+    cd src-tauri
+    cargo build --release --frozen 2>/dev/null || cargo build --release
+}
+
+package() {
+    cd "${startdir}/.."
+
+    # Binary (GUI daemon + CLI in one).
+    install -Dm0755 "src-tauri/target/release/prism" "${pkgdir}/usr/bin/prism"
+
+    # systemd USER units (not system units — Prism is a per-session GUI daemon).
+    install -Dm0644 "packaging/prism.service"        "${pkgdir}/usr/lib/systemd/user/prism.service"
+    install -Dm0644 "packaging/prism-rotate.service" "${pkgdir}/usr/lib/systemd/user/prism-rotate.service"
+    install -Dm0644 "packaging/prism-rotate.timer"   "${pkgdir}/usr/lib/systemd/user/prism-rotate.timer"
+
+    # Desktop entry.
+    install -Dm0644 "packaging/prism.desktop" "${pkgdir}/usr/share/applications/prism.desktop"
+
+    # Icons.
+    install -Dm0644 "src-tauri/icons/256x256.png" "${pkgdir}/usr/share/icons/hicolor/256x256/apps/prism.png"
+    install -Dm0644 "src-tauri/icons/48x48.png"   "${pkgdir}/usr/share/icons/hicolor/48x48/apps/prism.png"
+    install -Dm0644 "src-tauri/icons/32x32.png"   "${pkgdir}/usr/share/icons/hicolor/32x32/apps/prism.png"
+
+    # Docs.
+    install -Dm0644 "README.md" "${pkgdir}/usr/share/doc/prism/README.md"
+}

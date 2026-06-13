@@ -1,0 +1,16 @@
+[Unit]
+Description=Prism wallpaper rotation schedule
+Documentation=https://github.com/zacharytgray/prism
+
+[Timer]
+# Fire shortly after boot, then once per day. The per-day cadence is the polling rate; the
+# actual rotation interval (in days) is enforced inside `prism rotate-tick` against
+# schedule.interval_days, so this base value rarely needs changing. Interval changes are
+# written as a drop-in at ~/.config/systemd/user/prism-rotate.timer.d/override.conf by the app.
+OnBootSec=5min
+OnUnitActiveSec=1d
+# Catch up on a missed tick if the machine was off when it was due.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

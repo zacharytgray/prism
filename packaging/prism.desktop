@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Prism
+GenericName=Theme Manager
+Comment=Wallpaper-driven dynamic theming + visual theme editor for Omarchy
+# `prism open` shows the window if the daemon is running, otherwise starts the daemon (tray icon)
+# and opens the window. This is the launcher entry — picked up by walker and other app menus.
+Exec=prism open
+Icon=prism
+Terminal=false
+Categories=Utility;Settings;DesktopSettings;
+Keywords=theme;wallpaper;color;palette;omarchy;hyprland;prism;
+# Shown in the app picker (walker). Prism also lives in the tray; this entry just opens its window.
+NoDisplay=false
+StartupNotify=true
+StartupWMClass=prism

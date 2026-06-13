@@ -1,0 +1,10 @@
+[Unit]
+Description=Prism wallpaper rotation tick (extract + recolor if the interval elapsed)
+Documentation=https://github.com/zacharytgray/prism
+
+[Service]
+Type=oneshot
+# `prism rotate-tick` is a stateless one-shot: it loads config, checks whether
+# schedule.interval_days have elapsed since last_rotated_at, and only then picks the next
+# wallpaper, recolors, applies, and stamps the timestamp. Otherwise it is a clean no-op.
+ExecStart=%h/.local/bin/prism rotate-tick

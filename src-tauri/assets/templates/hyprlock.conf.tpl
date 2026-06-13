@@ -1,0 +1,6 @@
+$color = rgba({{ background_rgb }}, 1)
+$inner_color = rgba({{ background_rgb }}, 0.66)
+$outer_color = rgba({{ color5_rgb }}, 1)
+$font_color = rgba({{ foreground_rgb }}, 1)
+$placeholder_color = rgba({{ foreground_rgb }}, 0.7)
+$check_color = rgba({{ color6_rgb }}, 1)

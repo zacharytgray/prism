@@ -1,0 +1,138 @@
+{
+  "templates": [
+    {
+      "template": "walker.css.tpl",
+      "output": "walker.css",
+      "kind": "template",
+      "placeholders": ["accent", "foreground", "background"]
+    },
+    {
+      "template": "waybar.css.tpl",
+      "output": "waybar.css",
+      "kind": "template",
+      "placeholders": ["background", "foreground", "accent", "color0", "color1", "color2", "color3", "color4", "color5", "color6", "color7", "color8", "color9", "color10", "color11", "color12", "color13", "color14"]
+    },
+    {
+      "template": "alacritty.toml.tpl",
+      "output": "alacritty.toml",
+      "kind": "template",
+      "placeholders": ["background", "foreground", "cursor", "color0", "color1", "color2", "color3", "color4", "color5", "color6", "color7", "color8", "color9", "color10", "color11", "color12", "color13", "color14", "color15"]
+    },
+    {
+      "template": "foot.ini.tpl",
+      "output": "foot.ini",
+      "kind": "template",
+      "placeholders": ["foreground_strip", "background_strip", "cursor_strip", "color0_strip", "color1_strip", "color2_strip", "color3_strip", "color4_strip", "color5_strip", "color6_strip", "color7_strip", "color8_strip", "color9_strip", "color10_strip", "color11_strip", "color12_strip", "color13_strip", "color14_strip", "color15_strip"]
+    },
+    {
+      "template": "ghostty.conf.tpl",
+      "output": "ghostty.conf",
+      "kind": "template",
+      "placeholders": ["background", "foreground", "color0", "color1", "color2", "color3", "color4", "color5", "color6", "color7", "color8", "color9", "color10", "color11", "color12", "color13", "color14", "color15"]
+    },
+    {
+      "template": "kitty.conf.tpl",
+      "output": "kitty.conf",
+      "kind": "template",
+      "placeholders": ["background", "foreground", "color0", "color1", "color2", "color3", "color4", "color5", "color6", "color7", "color8", "color9", "color10", "color11", "color12", "color13", "color14", "color15"]
+    },
+    {
+      "template": "mako.ini.tpl",
+      "output": "mako.ini",
+      "kind": "template",
+      "placeholders": ["foreground", "accent", "background"]
+    },
+    {
+      "template": "btop.theme.tpl",
+      "output": "btop.theme",
+      "kind": "template",
+      "placeholders": ["background", "foreground", "color5", "accent", "color8", "color3", "color2", "color6", "color1", "color9", "color14", "color13", "color10"]
+    },
+    {
+      "template": "hyprlock.conf.tpl",
+      "output": "hyprlock.conf",
+      "kind": "template",
+      "placeholders": ["background_rgb", "color5_rgb", "foreground_rgb", "color6_rgb"]
+    },
+    {
+      "template": "swayosd.css.tpl",
+      "output": "swayosd.css",
+      "kind": "template",
+      "placeholders": ["background", "accent", "foreground", "color3"]
+    },
+    {
+      "template": "hyprland.conf.tpl",
+      "output": "hyprland.conf",
+      "kind": "template",
+      "placeholders": ["color6_strip", "accent_strip", "color2_strip"]
+    },
+    {
+      "template": "gtk.css.tpl",
+      "output": "gtk.css",
+      "kind": "template",
+      "placeholders": ["background", "foreground", "color0", "color1", "color2", "color3", "color4", "color5", "color6", "color7", "color8", "color9", "color10", "color11", "color12", "color13", "color14", "color15"]
+    },
+    {
+      "template": "vencord.theme.css.tpl",
+      "output": "vencord.theme.css",
+      "kind": "template",
+      "placeholders": ["color0", "color1", "color2", "color3", "color4", "color5", "color10", "color7", "color8", "color9", "color11", "color12", "color13", "color15", "background", "color6"]
+    },
+    {
+      "template": "cava-theme.tpl",
+      "output": "cava-theme",
+      "kind": "template",
+      "placeholders": ["background", "accent", "color4", "color5", "color13", "color9", "color3"]
+    }
+  ],
+  "static_assets": [
+    {
+      "source": "hyprland.lua",
+      "output": "hyprland.lua",
+      "kind": "static",
+      "notes": "Lua mirror of hyprland.conf; structural/no palette placeholders"
+    },
+    {
+      "source": "vscode.json",
+      "output": "vscode.json",
+      "kind": "static",
+      "notes": "VSCode extension id only (mcagampan.dark-horizon)"
+    },
+    {
+      "source": "icons.theme",
+      "output": "icons.theme",
+      "kind": "static",
+      "notes": "Icon theme name (Yaru-magenta)"
+    },
+    {
+      "source": "warp.yaml",
+      "output": "warp.yaml",
+      "kind": "static",
+      "notes": "Warp terminal; inactive on host; static EH palette for v1"
+    },
+    {
+      "source": "waybar-theme",
+      "output": "waybar-theme",
+      "kind": "static",
+      "notes": "Shell variable file; no palette hex"
+    },
+    {
+      "source": "wofi.css",
+      "output": "wofi.css",
+      "kind": "static",
+      "notes": "Wofi inactive on host; static EH colors for v1"
+    },
+    {
+      "source": "aether.override.css",
+      "output": "aether.override.css",
+      "kind": "static",
+      "notes": "Aether GTK override; static EH palette for v1"
+    },
+    {
+      "source": "aether.zed.json",
+      "output": "aether.zed.json",
+      "kind": "static",
+      "notes": "Zed editor theme; static EH palette for v1"
+    }
+  ]
+}

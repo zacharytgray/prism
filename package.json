@@ -1,0 +1,36 @@
+{
+  "name": "prism",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Wallpaper-driven dynamic theming + visual theme editor for Omarchy (Hyprland).",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "tauri": "tauri",
+    "test": "vitest run",
+    "lint": "svelte-check --tsconfig ./tsconfig.json",
+    "fmt": "prettier --write \"src/**/*.{ts,svelte,css,html}\"",
+    "clean": "rm -rf dist node_modules/.vite src-tauri/target"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/plugin-shell": "^2.0.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.0",
+    "@tauri-apps/cli": "^2.0.0",
+    "@tsconfig/svelte": "^5.0.4",
+    "@types/node": "^22.0.0",
+    "prettier": "^3.3.3",
+    "prettier-plugin-svelte": "^3.2.6",
+    "svelte": "^5.0.0",
+    "svelte-check": "^4.0.0",
+    "tslib": "^2.7.0",
+    "typescript": "^5.6.0",
+    "vite": "^6.0.0",
+    "vitest": "^2.1.0"
+  }
+}

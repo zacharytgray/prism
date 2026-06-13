@@ -1,0 +1,42 @@
+// Prism waybar custom module — FALLBACK for the SNI tray.
+//
+// Prism already exposes a StatusNotifierItem tray icon that waybar's built-in `tray` module
+// shows. This `custom/prism` module is the fallback path (precedent: the user's `custom/friday`
+// module) for setups that do not run the SNI tray, or that prefer an explicit text/icon module.
+//
+// HOW TO USE
+//   1. Merge the "custom/prism" object below into your ~/.config/waybar/config.jsonc.
+//   2. Add "custom/prism" to one of "modules-left" | "modules-center" | "modules-right".
+//   3. (Optional) add the CSS at the bottom to ~/.config/waybar/style.css.
+//   4. Reload waybar:  killall -SIGUSR2 waybar   (or omarchy's restart-waybar).
+//
+// The module polls `prism status --format=waybar`, which prints a single JSON line:
+//   {"text":"<icon>","tooltip":"...","class":"prism"}
+// Left click toggles the Prism window; right click advances to the next wallpaper + recolor.
+
+{
+  "custom/prism": {
+    "format": "{}",
+    "return-type": "json",
+    "exec": "prism status --format=waybar",
+    "interval": 30,
+    "on-click": "prism toggle",
+    "on-click-right": "prism next",
+    "tooltip": true
+  }
+
+  // Example placement (do not paste this comment block; just the array edit):
+  //   "modules-right": ["custom/prism", "group/tray-expander", "clock"]
+}
+
+/* Optional style.css snippet:
+
+#custom-prism {
+    padding: 0 8px;
+    color: @foreground;
+}
+#custom-prism.prism {
+    color: @accent;
+}
+
+*/
