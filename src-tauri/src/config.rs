@@ -48,6 +48,27 @@ pub struct OnlineSource {
     pub enabled: bool,
     /// The toggleable categories (each = a name + Wallhaven search query).
     pub categories: Vec<OnlineCategory>,
+    /// How many wallpapers to load per category on a browse/refresh. Wallhaven serves 24 per page,
+    /// so larger counts fetch multiple pages. Clamped to [`MIN_PER_PAGE`, `MAX_PER_PAGE`].
+    #[serde(default = "default_per_page")]
+    pub per_page: u32,
+}
+
+/// Default per-category browse count (one Wallhaven page).
+fn default_per_page() -> u32 {
+    24
+}
+
+impl OnlineSource {
+    /// Smallest allowed per-category browse count.
+    pub const MIN_PER_PAGE: u32 = 12;
+    /// Largest allowed per-category browse count (4 Wallhaven pages — keeps request volume sane).
+    pub const MAX_PER_PAGE: u32 = 96;
+
+    /// Clamp a requested per-category count into the supported range.
+    pub fn clamp_per_page(n: u32) -> u32 {
+        n.clamp(Self::MIN_PER_PAGE, Self::MAX_PER_PAGE)
+    }
 }
 
 impl Default for OnlineSource {
@@ -55,6 +76,7 @@ impl Default for OnlineSource {
         OnlineSource {
             enabled: false,
             categories: OnlineCategory::defaults(),
+            per_page: default_per_page(),
         }
     }
 }
@@ -578,6 +600,19 @@ mod path_str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn per_page_clamps_into_range() {
+        assert_eq!(OnlineSource::clamp_per_page(0), OnlineSource::MIN_PER_PAGE);
+        assert_eq!(OnlineSource::clamp_per_page(5), OnlineSource::MIN_PER_PAGE);
+        assert_eq!(OnlineSource::clamp_per_page(48), 48);
+        assert_eq!(OnlineSource::clamp_per_page(1000), OnlineSource::MAX_PER_PAGE);
+    }
+
+    #[test]
+    fn online_source_defaults_to_one_page() {
+        assert_eq!(OnlineSource::default().per_page, 24);
+    }
 
     // A minimal ResolvedPalette for test fixtures (all fields set to the same gray color).
     fn dummy_palette() -> ResolvedPalette {

@@ -81,6 +81,21 @@ pub async fn set_rotation_interval(state: State<'_, AppState>, days: u32) -> Res
     Ok(())
 }
 
+/// Set the local cycling category filter (`""` = all scanned wallpaper dirs). Only meaningful when
+/// the online source is off — online cycling draws from the enabled online categories instead.
+#[tauri::command]
+pub async fn set_rotation_category(
+    state: State<'_, AppState>,
+    category: String,
+) -> Result<(), String> {
+    let cfg = {
+        let mut g = state.config.lock().map_err(|_| "config lock poisoned".to_string())?;
+        g.schedule.category_filter = category;
+        g.clone()
+    };
+    crate::config::save(&cfg).map_err(|e| e.to_string())
+}
+
 /// Pause/resume the timer; update state + config.
 #[tauri::command]
 pub async fn set_rotation_paused(state: State<'_, AppState>, paused: bool) -> Result<(), String> {

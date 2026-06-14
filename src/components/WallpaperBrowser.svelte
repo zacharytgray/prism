@@ -1,97 +1,162 @@
 <script lang="ts">
   /**
    * WallpaperBrowser — category filter chips + scrollable thumbnail grid (ARCHITECTURE §11).
-   * Clicking a thumbnail calls preview_wallpaper(path) -> previewPalette store update.
-   * The selected path is written to the selectedWallpaper store for WallpaperPreview.
+   * Clicking a thumbnail previews it (race-guarded) → previewPalette + selectedWallpaper stores.
+   *
+   * Online (Wallhaven) browsing is strictly on-demand: it loads once when you first open the
+   * Online tab and otherwise ONLY on an explicit Refresh, which is rate-limited by a cooldown so
+   * Prism never polls the API into a 429 storm.
    */
-  import { onMount } from "svelte";
+  import { onMount, onDestroy } from "svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
+  import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import {
     listWallpapers,
     getThumbnails,
     previewWallpaper,
     listCategories,
     listOnlineCategories,
-    onlineSourceEnabled,
-    setOnlineSource,
     setOnlineCategory,
     searchOnline,
     downloadOnline,
+    getOnlinePerPage,
+    setOnlinePerPage,
+    importWallpapers,
   } from "../lib/ipc";
-  import { categories, previewPalette, selectedWallpaper } from "../lib/stores";
+  import {
+    categories,
+    previewPalette,
+    selectedWallpaper,
+    beginSelection,
+    isCurrentSelection,
+  } from "../lib/stores";
   import type { OnlineCategory, WallhavenResult } from "../lib/types";
-
-  // Load categories into the store once on mount.
-  onMount(async () => {
-    try {
-      const cats = await listCategories();
-      categories.set(cats);
-    } catch {
-      // non-fatal; chips simply won't show category names
-    }
-    // Online source state.
-    try {
-      onlineCats = await listOnlineCategories();
-      onlineRotation = await onlineSourceEnabled();
-    } catch {
-      /* non-fatal */
-    }
-  });
 
   // ── Source: local vs online (Wallhaven) ──────────────────────────────
   let source = $state<"local" | "online">("local");
+
+  // ── Online browse state ──────────────────────────────────────────────
   let onlineCats = $state<OnlineCategory[]>([]);
-  let onlineRotation = $state(false); // online used for Next/rotation
   let onlineGroups = $state<{ name: string; items: WallhavenResult[] }[]>([]);
   let onlineLoading = $state(false);
   let onlineError = $state<string | null>(null);
+  let onlineLoadedOnce = $state(false);
+  let perPage = $state(24);
+  // Per-query result cache; only (re)filled by the initial load, Refresh, or enabling a category.
+  let onlineCache = $state<Record<string, WallhavenResult[]>>({});
+  let refreshSeed = 0; // bumped each Refresh so a fresh page is fetched
 
+  const PER_PAGE_OPTIONS = [12, 24, 48, 72, 96];
+
+  // Refresh cooldown — Wallhaven rate-limits ~45 req/min, so a manual Refresh (which may fetch
+  // several categories) is gated to avoid 429s. No background polling exists.
+  const REFRESH_COOLDOWN_MS = 60_000;
+  let cooldownUntil = $state(0);
+  let nowTs = $state(0);
+  let cooldownTimer: ReturnType<typeof setInterval> | null = null;
+  let cooldownLeft = $derived(Math.max(0, Math.ceil((cooldownUntil - nowTs) / 1000)));
+
+  // ── Local browse state ───────────────────────────────────────────────
   let filter = $state<string>("");       // "" = all
   let wallpapers = $state<string[]>([]);
   let thumbs = $state<Record<string, string>>({}); // full path -> cached thumbnail path
   let loading = $state(false);
   let error = $state<string | null>(null);
-  let previewing = $state<string | null>(null);   // path being previewed (spinner)
+  let uploading = $state(false);
+  let previewing = $state<string | null>(null);   // path/url being previewed (spinner)
 
-  // Reload the online browse grid whenever we're in online mode and the enabled set changes.
-  $effect(() => {
-    if (source === "online") {
-      const enabledKey = onlineCats.filter((c) => c.enabled).map((c) => c.name).join(",");
-      void loadOnline(enabledKey);
+  // While the grid is actively scrolling, suppress thumbnail hover effects. On webkitgtk the
+  // :hover repaint churn (lift + shadow) as rows slide under a stationary cursor — plus mid-scroll
+  // image decodes — stalls fast wheel scrolling in a stop/start stutter. Gating pointer-events for
+  // a beat after each scroll keeps the fling smooth, then restores hover when it settles.
+  let scrolling = $state(false);
+  let scrollEndTimer: ReturnType<typeof setTimeout> | null = null;
+  function onGridScroll() {
+    if (!scrolling) scrolling = true;
+    if (scrollEndTimer) clearTimeout(scrollEndTimer);
+    scrollEndTimer = setTimeout(() => (scrolling = false), 140);
+  }
+
+  onMount(async () => {
+    try {
+      categories.set(await listCategories());
+    } catch {
+      /* non-fatal; chips just won't show category names */
+    }
+    try {
+      onlineCats = await listOnlineCategories();
+      perPage = await getOnlinePerPage();
+    } catch {
+      /* non-fatal */
     }
   });
 
-  // Cache search results per query so toggling categories doesn't re-hit the API (avoids 429
-  // rate-limit bursts). Cleared only by the explicit Refresh button.
-  let onlineCache = $state<Record<string, WallhavenResult[]>>({});
+  onDestroy(() => {
+    if (cooldownTimer) clearInterval(cooldownTimer);
+    if (scrollEndTimer) clearTimeout(scrollEndTimer);
+  });
 
-  async function loadOnline(_key: string) {
+  // Local grid refetches when the category filter changes (no network — fast).
+  $effect(() => {
+    void load(filter);
+  });
+
+  // ── Online: on-demand loading only ───────────────────────────────────
+  function startCooldown() {
+    cooldownUntil = Date.now() + REFRESH_COOLDOWN_MS;
+    nowTs = Date.now();
+    if (cooldownTimer) clearInterval(cooldownTimer);
+    cooldownTimer = setInterval(() => {
+      nowTs = Date.now();
+      if (nowTs >= cooldownUntil && cooldownTimer) {
+        clearInterval(cooldownTimer);
+        cooldownTimer = null;
+      }
+    }, 500);
+  }
+
+  /** Rebuild the visible groups from cache: enabled categories, in order, non-empty only. */
+  function rebuildOnlineGroups() {
+    onlineGroups = onlineCats
+      .filter((c) => c.enabled)
+      .map((c) => ({ name: c.name, items: onlineCache[c.query] ?? [] }))
+      .filter((g) => g.items.length > 0);
+  }
+
+  /** Fetch enabled categories (only those uncached unless `force`). Sequential = gentle on the API. */
+  async function loadEnabled(force: boolean, seed: number) {
     onlineLoading = true;
     onlineError = null;
     try {
-      const enabled = onlineCats.filter((c) => c.enabled);
-      const groups: { name: string; items: WallhavenResult[] }[] = [];
-      for (const cat of enabled) {
-        if (!onlineCache[cat.query]) {
+      for (const cat of onlineCats.filter((c) => c.enabled)) {
+        if (force || !onlineCache[cat.query]) {
           try {
-            onlineCache[cat.query] = await searchOnline(cat.query, 1, cat.light);
+            onlineCache[cat.query] = await searchOnline(cat.query, cat.light, perPage, seed);
           } catch (e) {
             onlineError = String(e);
-            continue; // keep other groups; the failed one can be retried via Refresh
           }
         }
-        groups.push({ name: cat.name, items: onlineCache[cat.query] ?? [] });
       }
-      onlineGroups = groups;
+      rebuildOnlineGroups();
+      onlineLoadedOnce = true;
     } finally {
       onlineLoading = false;
     }
   }
 
-  // Drop the cache and re-fetch enabled categories (fresh results / retry after a rate limit).
+  /** Enter the Online tab: load once, lazily. Re-entering never refetches (no polling). */
+  async function switchToOnline() {
+    source = "online";
+    if (!onlineLoadedOnce) await loadEnabled(false, 0);
+  }
+
+  /** Explicit Refresh: cooldown-gated, fresh random page, drops the cache. */
   async function refreshOnline() {
+    if (cooldownLeft > 0 || onlineLoading) return;
+    refreshSeed = Math.floor(Math.random() * 90000) + 1;
     onlineCache = {};
-    await loadOnline("");
+    await loadEnabled(true, refreshSeed);
+    startCooldown();
   }
 
   async function toggleOnlineCategory(cat: OnlineCategory) {
@@ -99,41 +164,51 @@
     try {
       await setOnlineCategory(cat.name, next);
       onlineCats = onlineCats.map((c) => (c.name === cat.name ? { ...c, enabled: next } : c));
+      // Enabling a not-yet-cached category fetches just that one (a single request), not a reload.
+      if (next && !onlineCache[cat.query]) {
+        onlineLoading = true;
+        try {
+          onlineCache[cat.query] = await searchOnline(cat.query, cat.light, perPage, refreshSeed);
+        } catch (e) {
+          onlineError = String(e);
+        } finally {
+          onlineLoading = false;
+        }
+      }
+      rebuildOnlineGroups();
     } catch (e) {
       onlineError = String(e);
     }
   }
 
-  async function toggleOnlineRotation() {
-    const next = !onlineRotation;
+  async function changePerPage(n: number) {
     try {
-      await setOnlineSource(next);
-      onlineRotation = next;
+      perPage = await setOnlinePerPage(n);
     } catch (e) {
       onlineError = String(e);
     }
+    // Apply now if the cooldown allows; otherwise it takes effect on the next Refresh.
+    if (cooldownLeft === 0 && !onlineLoading) await refreshOnline();
   }
 
-  // Click an online result: download it locally, then drive the normal preview/apply path.
+  // Click an online result: download, then drive the normal preview/select path (race-guarded).
   async function selectOnline(item: WallhavenResult, category: string) {
     if (previewing === item.url) return;
+    const token = beginSelection();
     previewing = item.url;
     onlineError = null;
     try {
       const localPath = await downloadOnline(item.url, item.id, item.ext, category);
-      await handleSelect(localPath);
+      if (!isCurrentSelection(token)) return; // a newer selection superseded this download
+      await selectPath(localPath, token);
     } catch (e) {
-      onlineError = String(e);
+      if (isCurrentSelection(token)) onlineError = String(e);
     } finally {
-      previewing = null;
+      if (isCurrentSelection(token)) previewing = null;
     }
   }
 
-  // Re-fetch when filter changes
-  $effect(() => {
-    void load(filter);
-  });
-
+  // ── Local loading + selection ────────────────────────────────────────
   async function load(cat: string) {
     loading = true;
     error = null;
@@ -157,17 +232,53 @@
     }
   }
 
+  /** Select + preview a local path, ignoring the result if a newer selection has started. */
+  async function selectPath(path: string, token: number) {
+    selectedWallpaper.set(path);
+    const palette = await previewWallpaper(path);
+    if (isCurrentSelection(token)) previewPalette.set(palette);
+  }
+
   async function handleSelect(path: string) {
     if (previewing === path) return;
+    const token = beginSelection();
     previewing = path;
-    selectedWallpaper.set(path);
     try {
-      const palette = await previewWallpaper(path);
-      previewPalette.set(palette);
+      await selectPath(path, token);
+    } catch (e) {
+      if (isCurrentSelection(token)) error = String(e);
+    } finally {
+      if (isCurrentSelection(token)) previewing = null;
+    }
+  }
+
+  /** Open a native file picker and import the chosen images into the local library. */
+  async function uploadWallpapers() {
+    if (uploading) return;
+    let selected: string | string[] | null;
+    try {
+      selected = await openDialog({
+        multiple: true,
+        title: "Add wallpapers to your library",
+        filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "webp"] }],
+      });
+    } catch (e) {
+      error = String(e);
+      return;
+    }
+    if (!selected) return;
+    const paths = Array.isArray(selected) ? selected : [selected];
+    if (paths.length === 0) return;
+    uploading = true;
+    error = null;
+    try {
+      const imported = await importWallpapers(paths);
+      await load(filter); // refresh the local grid so new uploads appear
+      if (imported.length > 0) await handleSelect(imported[0]); // preview the first upload
     } catch (e) {
       error = String(e);
     } finally {
-      previewing = null;
+      uploading = false;
     }
   }
 
@@ -183,12 +294,12 @@
     return s.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
-  /** Human-readable source group for a wallpaper path (theme name, online category, etc.). */
+  /** Human-readable source group for a wallpaper path (theme name, online category, uploads, …). */
   function groupOf(path: string): string {
     let m = path.match(/\/omarchy\/themes\/([^/]+)\/backgrounds\//);
     if (m) return titleCase(m[1]);
     m = path.match(/\/prism\/wallpapers\/([^/]+)\//);
-    if (m) return "Online · " + titleCase(m[1]);
+    if (m) return m[1].toLowerCase() === "uploads" ? "My Uploads" : "Online · " + titleCase(m[1]);
     if (path.includes("/prism/wallpapers")) return "Online";
     if (path.includes("/omarchy/backgrounds")) return "Omarchy backgrounds";
     if (path.includes("/Pictures/")) return "Pictures";
@@ -231,27 +342,37 @@
       class:active={source === "online"}
       role="tab"
       aria-selected={source === "online"}
-      onclick={() => (source = "online")}
+      onclick={switchToOnline}
     >
       Online
     </button>
   </div>
 
   {#if source === "local"}
-    <!-- Category filter chips: "All" + one chip per category -->
-    <div class="chip-bar" role="toolbar" aria-label="Category filter">
-      <button class="chip" class:active={filter === ""} onclick={() => (filter = "")}>
-        All
-      </button>
-      {#each $categories as cat (cat.name)}
-        <button class="chip" class:active={filter === cat.name} onclick={() => (filter = cat.name)}>
-          {cat.name}
-          <span class="chip-count">{cat.count}</span>
+    <!-- Toolbar: category filter chips + Upload -->
+    <div class="local-toolbar">
+      <div class="chip-bar" role="toolbar" aria-label="Category filter">
+        <button class="chip" class:active={filter === ""} onclick={() => (filter = "")}>
+          All
         </button>
-      {/each}
-      {#if loading}
-        <span class="chip-spinner" aria-label="Loading">⟳</span>
-      {/if}
+        {#each $categories as cat (cat.name)}
+          <button class="chip" class:active={filter === cat.name} onclick={() => (filter = cat.name)}>
+            {cat.name}
+            <span class="chip-count">{cat.count}</span>
+          </button>
+        {/each}
+        {#if loading}
+          <span class="chip-spinner" aria-label="Loading">⟳</span>
+        {/if}
+      </div>
+      <button
+        class="upload-btn"
+        onclick={uploadWallpapers}
+        disabled={uploading}
+        title="Add your own image files to the wallpaper library"
+      >
+        {uploading ? "Adding…" : "＋ Add wallpapers"}
+      </button>
     </div>
 
     {#if error}
@@ -261,7 +382,14 @@
       <p class="empty">No wallpapers found. Add directories in the Settings tab.</p>
     {/if}
 
-    <div class="groups" role="listbox" aria-label="Wallpapers" aria-busy={loading}>
+    <div
+      class="groups"
+      class:scrolling
+      onscroll={onGridScroll}
+      role="listbox"
+      aria-label="Wallpapers"
+      aria-busy={loading}
+    >
       {#each groups as group (group.name)}
         <div class="group">
           <h3 class="group-head">
@@ -281,7 +409,13 @@
                 onclick={() => handleSelect(wp)}
                 onkeydown={(e) => e.key === "Enter" && handleSelect(wp)}
               >
-                <img class="thumb" src={thumbSrc(wp)} alt={basename(wp)} loading="lazy" />
+                <img
+                  class="thumb"
+                  src={thumbSrc(wp)}
+                  alt={basename(wp)}
+                  loading="lazy"
+                  decoding="async"
+                />
                 {#if previewing === wp}
                   <div class="thumb-overlay" aria-hidden="true">
                     <span class="overlay-spinner">⟳</span>
@@ -298,12 +432,29 @@
   {:else}
     <!-- Online (Wallhaven) browse -->
     <div class="online-controls">
-      <div class="rotation-row">
-        <label class="rotation-row">
-          <input type="checkbox" checked={onlineRotation} onchange={toggleOnlineRotation} />
-          <span>Use online for cycling &amp; rotation <em>(random from enabled categories)</em></span>
+      <div class="online-toolbar">
+        <label class="count-control" title="How many wallpapers to load per category on refresh">
+          <span>Per category</span>
+          <select
+            value={perPage}
+            onchange={(e) => changePerPage(Number(e.currentTarget.value))}
+            disabled={onlineLoading}
+          >
+            {#each PER_PAGE_OPTIONS as n}
+              <option value={n}>{n}</option>
+            {/each}
+          </select>
         </label>
-        <button class="chip refresh" onclick={refreshOnline} title="Fetch fresh results">↻ Refresh</button>
+        <button
+          class="refresh-btn"
+          onclick={refreshOnline}
+          disabled={onlineLoading || cooldownLeft > 0}
+          title={cooldownLeft > 0
+            ? `Rate-limit cooldown — available in ${cooldownLeft}s`
+            : "Fetch a fresh set of wallpapers"}
+        >
+          {#if onlineLoading}Loading…{:else if cooldownLeft > 0}Refresh in {cooldownLeft}s{:else}↻ Refresh{/if}
+        </button>
       </div>
       <div class="chip-bar" role="group" aria-label="Online categories">
         {#each onlineCats as cat (cat.name)}
@@ -315,6 +466,10 @@
           <span class="chip-spinner" aria-label="Loading">⟳</span>
         {/if}
       </div>
+      <p class="online-hint">
+        Browsing is on-demand — hit Refresh for a fresh set. Choose which categories to cycle through
+        in the <strong>Rotation</strong> tab.
+      </p>
     </div>
 
     {#if onlineError}
@@ -324,7 +479,14 @@
       <p class="empty">Tick a category above to browse high-rated wallpapers.</p>
     {/if}
 
-    <div class="groups" role="listbox" aria-label="Online wallpapers" aria-busy={onlineLoading}>
+    <div
+      class="groups"
+      class:scrolling
+      onscroll={onGridScroll}
+      role="listbox"
+      aria-label="Online wallpapers"
+      aria-busy={onlineLoading}
+    >
       {#each onlineGroups as group (group.name)}
         <div class="group">
           <h3 class="group-head">
@@ -343,7 +505,7 @@
                 onclick={() => selectOnline(item, group.name)}
                 onkeydown={(e) => e.key === "Enter" && selectOnline(item, group.name)}
               >
-                <img class="thumb" src={item.thumb} alt={item.id} loading="lazy" />
+                <img class="thumb" src={item.thumb} alt={item.id} loading="lazy" decoding="async" />
                 {#if previewing === item.url}
                   <div class="thumb-overlay" aria-hidden="true">
                     <span class="overlay-spinner">⟳</span>
@@ -406,23 +568,73 @@
     flex-shrink: 0;
   }
 
-  .rotation-row {
+  .online-toolbar {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
+  }
+
+  .count-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
     font-size: 0.8rem;
-    color: var(--text);
+    color: var(--text-muted);
+  }
+
+  .count-control select {
+    padding: 5px 8px;
+    font-size: 0.8rem;
+    border-radius: var(--radius-sm);
     cursor: pointer;
   }
 
-  .rotation-row em {
-    color: var(--text-faint);
-    font-style: normal;
-  }
-
-  .chip.refresh {
+  .refresh-btn {
     margin-left: auto;
     flex-shrink: 0;
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+    min-width: 110px;
+  }
+
+  .online-hint {
+    margin: 0;
+    font-size: 0.74rem;
+    color: var(--text-faint);
+    line-height: 1.45;
+  }
+
+  .online-hint strong {
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  /* ---- Local toolbar (chips + upload) ---- */
+  .local-toolbar {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .local-toolbar .chip-bar {
+    flex: 1;
+  }
+
+  .upload-btn {
+    flex-shrink: 0;
+    font-size: 0.8rem;
+    font-weight: 550;
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+
+  .upload-btn:hover:not(:disabled) {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent);
   }
 
   /* ---- Category filter chips ---- */
@@ -552,12 +764,20 @@
     aspect-ratio: 16 / 9;
     background: var(--surface-2);
     outline: none;
+    /* Isolate each thumb's layout + paint so hovering/animating one doesn't repaint neighbors. */
+    contain: layout paint;
   }
 
   .thumb-wrap:hover {
     transform: translateY(-2px);
     box-shadow: var(--shadow);
     z-index: 1;
+  }
+
+  /* During an active scroll, disable hit-testing so rows sliding under the cursor don't trigger a
+     storm of :hover repaints (the webkitgtk fast-scroll stutter). Restored ~140ms after scroll. */
+  .groups.scrolling .thumb-wrap {
+    pointer-events: none;
   }
 
   .thumb-wrap:focus-visible {

@@ -14,8 +14,8 @@
    *   apply_theme            — write managed theme via full apply pipeline
    */
   import SwatchPicker from "./SwatchPicker.svelte";
-  import { overridePaletteKeys, applyTheme } from "../lib/ipc";
-  import { previewPalette } from "../lib/stores";
+  import { overridePaletteKeys, applyWallpaper } from "../lib/ipc";
+  import { previewPalette, selectedWallpaper } from "../lib/stores";
   import { contrastRatio } from "../lib/color";
   import type { PaletteDto } from "../lib/types";
 
@@ -108,17 +108,20 @@
   }
 
   /**
-   * Apply: push preview palette through the full apply pipeline.
-   * IPC: apply_theme(dry_run: bool) -> ApplyResult
+   * Apply: re-extract + apply the selected wallpaper by path. Manual color tweaks are persisted
+   * to config locks by `override_palette_keys`, so the fresh extract reproduces the tuned palette.
+   * Applying by explicit path (not shared daemon preview state) avoids the wrong-wallpaper race.
+   * IPC: apply_wallpaper(path, dry_run) -> PaletteDto
    */
   async function handleApply() {
-    if (applying || !palette) return;
+    const path = $selectedWallpaper;
+    if (applying || !palette || !path) return;
     applying = true;
     lastError = null;
     applySuccess = null;
     try {
-      const result = await applyTheme(false);
-      applySuccess = result.skipped ? "Already applied — no changes." : "Theme applied.";
+      await applyWallpaper(path, false);
+      applySuccess = "Theme applied.";
       setTimeout(() => { applySuccess = null; }, 3000);
     } catch (e) {
       lastError = String(e);

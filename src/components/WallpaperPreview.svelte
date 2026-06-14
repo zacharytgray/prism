@@ -14,10 +14,16 @@
   import {
     listWallpapers,
     previewWallpaper as ipcPreview,
-    applyTheme,
+    applyWallpaper,
     undoLastApply,
   } from "../lib/ipc";
-  import { selectedWallpaper, previewPalette, applyError } from "../lib/stores";
+  import {
+    selectedWallpaper,
+    previewPalette,
+    applyError,
+    beginSelection,
+    isCurrentSelection,
+  } from "../lib/stores";
   import { contrastRatio } from "../lib/color";
 
   let applying = $state(false);
@@ -62,23 +68,27 @@
     const base = currentIndex >= 0 ? currentIndex : 0;
     const next = (base + delta + allWallpapers.length) % allWallpapers.length;
     const nextPath = allWallpapers[next];
+    const token = beginSelection();
     navigating = true;
     selectedWallpaper.set(nextPath);
     try {
       const dto = await ipcPreview(nextPath);
-      previewPalette.set(dto);
+      if (isCurrentSelection(token)) previewPalette.set(dto);
     } catch (e) {
-      applyError.set(String(e));
+      if (isCurrentSelection(token)) applyError.set(String(e));
     } finally {
-      navigating = false;
+      if (isCurrentSelection(token)) navigating = false;
     }
   }
 
+  // Apply the EXACT selected wallpaper by path (fresh extract, honoring persisted color locks).
+  // This is race-free: it can't apply a stale preview left in daemon state by a superseded click.
   async function handleApply() {
-    if (busy || !$selectedWallpaper) return;
+    const path = $selectedWallpaper;
+    if (busy || !path) return;
     applying = true;
     try {
-      await applyTheme(false);
+      await applyWallpaper(path, false);
     } catch (e) {
       applyError.set(String(e));
     } finally {
@@ -119,6 +129,7 @@
         class="preview-img"
         src={imgSrc($selectedWallpaper) ?? ""}
         alt={basename($selectedWallpaper)}
+        decoding="async"
       />
     {:else}
       <div class="placeholder">Select a wallpaper</div>

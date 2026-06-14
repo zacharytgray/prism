@@ -64,6 +64,68 @@ pub async fn get_thumbnails(paths: Vec<String>) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// Local library dir where user-uploaded wallpapers are copied. Lives under the already-scanned
+/// `~/.config/prism/wallpapers/` so imports show up in the Local grid without extra config.
+fn uploads_dir() -> PathBuf {
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("/tmp"))
+        .join("prism")
+        .join("wallpapers")
+        .join("uploads")
+}
+
+/// Image extensions accepted for import (matches what the scanner will later list).
+fn is_supported_image(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()).as_deref(),
+        Some("jpg" | "jpeg" | "png" | "webp")
+    )
+}
+
+/// Pick a non-clobbering destination: if `dest` exists, append `-1`, `-2`, … before the extension.
+fn unique_dest(dest: PathBuf) -> PathBuf {
+    if !dest.exists() {
+        return dest;
+    }
+    let stem = dest.file_stem().and_then(|s| s.to_str()).unwrap_or("wallpaper").to_string();
+    let ext = dest.extension().and_then(|e| e.to_str()).unwrap_or("jpg").to_string();
+    let dir = dest.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| uploads_dir());
+    for n in 1..10_000 {
+        let candidate = dir.join(format!("{stem}-{n}.{ext}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    dest
+}
+
+/// Copy user-chosen image files into the local upload library, returning the new local paths.
+///
+/// The frontend gets the source paths from a native file dialog. Non-image files are skipped.
+/// Imports land in `~/.config/prism/wallpapers/uploads/` and appear in the Local grid (grouped as
+/// "My Uploads") on the next refresh.
+#[tauri::command]
+pub async fn import_wallpapers(paths: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<Vec<String>, String> {
+        let dir = uploads_dir();
+        std::fs::create_dir_all(&dir).map_err(|e| format!("create uploads dir: {e}"))?;
+        let mut imported = Vec::new();
+        for p in paths {
+            let src = PathBuf::from(&p);
+            if !is_supported_image(&src) || !src.is_file() {
+                continue;
+            }
+            let Some(fname) = src.file_name() else { continue };
+            let dest = unique_dest(dir.join(fname));
+            std::fs::copy(&src, &dest).map_err(|e| format!("copy {p}: {e}"))?;
+            imported.push(dest.to_string_lossy().into_owned());
+        }
+        Ok(imported)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Set preview wallpaper in state, extract (caching clusters), store preview palette, return it.
 #[tauri::command]
 pub async fn preview_wallpaper(

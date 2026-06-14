@@ -19,7 +19,16 @@
 
 <header class="titlebar" data-tauri-drag-region>
   <div class="brand" data-tauri-drag-region>
-    <span class="logo" aria-hidden="true"></span>
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 512 512" width="18" height="18">
+        <rect width="512" height="512" rx="114" fill="#15161b" />
+        <g>
+          <path d="M234 100 L70 420 L398 420 Z" fill="#ff2f4b" style="mix-blend-mode:screen" />
+          <path d="M256 86 L92 406 L420 406 Z" fill="#23e673" style="mix-blend-mode:screen" />
+          <path d="M278 100 L114 420 L442 420 Z" fill="#2f8bff" style="mix-blend-mode:screen" />
+        </g>
+      </svg>
+    </span>
     <span class="name">Prism</span>
   </div>
 
@@ -78,19 +87,17 @@
   }
 
   .logo {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     border-radius: 5px;
-    /* A small spectrum mark — nods to "Prism" without the neon. */
-    background: conic-gradient(
-      from 210deg,
-      var(--accent),
-      #e9b3ff,
-      #ffd29a,
-      #9af0c9,
-      var(--accent)
-    );
+    overflow: hidden;
     box-shadow: var(--shadow-sm);
+    flex-shrink: 0;
+    line-height: 0;
+  }
+
+  .logo svg {
+    display: block;
   }
 
   .name {

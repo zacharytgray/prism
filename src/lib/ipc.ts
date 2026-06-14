@@ -45,8 +45,23 @@ export function setOnlineSource(enabled: boolean): Promise<void> {
 export function setOnlineCategory(name: string, enabled: boolean): Promise<void> {
   return invoke("set_online_category", { name, enabled });
 }
-export function searchOnline(query: string, page = 1, light = false): Promise<WallhavenResult[]> {
-  return invoke("search_online", { query, page, light });
+/** Browse a category for up to `count` results. `seed` rotates the page for variety (0 = top). */
+export function searchOnline(
+  query: string,
+  light = false,
+  count = 24,
+  seed = 0,
+): Promise<WallhavenResult[]> {
+  return invoke("search_online", { query, light, count, seed });
+}
+
+export function getOnlinePerPage(): Promise<number> {
+  return invoke("get_online_per_page");
+}
+
+/** Set the per-category browse count; returns the clamped value the backend stored. */
+export function setOnlinePerPage(count: number): Promise<number> {
+  return invoke("set_online_per_page", { count });
 }
 export function downloadOnline(
   url: string,
@@ -63,6 +78,11 @@ export function previewWallpaper(path: string): Promise<PaletteDto> {
 
 export function applyWallpaper(path: string, dryRun = false): Promise<PaletteDto> {
   return invoke("apply_wallpaper", { path, dryRun });
+}
+
+/** Copy user-chosen image files into the local upload library; returns the new local paths. */
+export function importWallpapers(paths: string[]): Promise<string[]> {
+  return invoke("import_wallpapers", { paths });
 }
 
 export function getPreviewPalette(): Promise<PaletteDto | null> {
@@ -127,6 +147,11 @@ export function setRotationInterval(days: number): Promise<void> {
 
 export function setRotationPaused(paused: boolean): Promise<void> {
   return invoke("set_rotation_paused", { paused });
+}
+
+/** Set the local cycling category filter (empty string = all scanned wallpaper dirs). */
+export function setRotationCategory(category: string): Promise<void> {
+  return invoke("set_rotation_category", { category });
 }
 
 export function getStatus(): Promise<StatusDto> {

@@ -31,3 +31,17 @@ export const applyError = writable<string | null>(null);
 
 /** Path of the currently selected wallpaper in the browser (drives WallpaperPreview). */
 export const selectedWallpaper = writable<string | null>(null);
+
+/**
+ * Monotonic selection token. Every place that begins selecting/previewing a wallpaper (the grid,
+ * the prev/next arrows, online downloads) bumps this first, then ignores its own async result if a
+ * newer selection has since started. Prevents a slow extract/download from clobbering a newer
+ * choice — the root of the "applied the wrong wallpaper / wrong colors" race.
+ */
+const _selectionToken = { current: 0 };
+export function beginSelection(): number {
+  return ++_selectionToken.current;
+}
+export function isCurrentSelection(token: number): boolean {
+  return token === _selectionToken.current;
+}

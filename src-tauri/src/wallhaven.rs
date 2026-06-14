@@ -55,20 +55,23 @@ pub fn download_dir(category: &str) -> PathBuf {
 
 /// Run `curl` and capture stdout as bytes. `args` are passed verbatim after the common flags.
 ///
-/// `--retry 4 --retry-delay 2` makes curl auto-retry transient HTTP errors **including 429 Too
-/// Many Requests** (Wallhaven rate-limits ~45 req/min), honoring the `Retry-After` header — so a
-/// burst of searches/thumbnail fetches backs off and recovers instead of hard-failing with
-/// "curl: (22) ... 429".
+/// `--retry 2 --retry-delay 1 --retry-max-time 6` makes curl auto-retry transient HTTP errors
+/// **including 429 Too Many Requests** (Wallhaven rate-limits ~45 req/min), honoring `Retry-After`,
+/// but **caps the total retry window at 6s** so a rate-limited request fails fast instead of
+/// blocking the UI for minutes. Prism avoids hammering the API in the first place: the browse grid
+/// only fetches on first entry + explicit Refresh (rate-limited by a cooldown), never on a poll.
 fn curl(args: &[&str]) -> crate::Result<Vec<u8>> {
     let out = Command::new("curl")
         .args([
             "-fsSL",
             "--max-time",
-            "30",
+            "20",
             "--retry",
-            "4",
-            "--retry-delay",
             "2",
+            "--retry-delay",
+            "1",
+            "--retry-max-time",
+            "6",
         ])
         .args(args)
         .output()
@@ -174,6 +177,54 @@ pub fn search_opts(
         })
         .collect();
     Ok(results)
+}
+
+/// Page size Wallhaven returns per search request.
+const WALLHAVEN_PAGE_SIZE: u32 = 24;
+/// How deep the random starting page may go for browse freshness.
+const BROWSE_PAGE_CAP: u32 = 30;
+
+/// Browse a category for up to `count` results, biased toward fresh variety.
+///
+/// `seed` rotates the starting page so each Refresh surfaces a different slice of the deep
+/// `favorites` pool instead of the same top page (`seed == 0` → page 1, the canonical top results,
+/// used for the first load). Fetches as many consecutive pages as needed to reach `count`, backing
+/// off toward page 1 if a deep page comes back empty (sparse categories). Bounded so one browse is
+/// at most a handful of API calls.
+pub fn browse(query: &str, light: bool, count: u32, seed: u32) -> crate::Result<Vec<WallhavenResult>> {
+    let count = count.max(1);
+    let pages_needed = count.div_ceil(WALLHAVEN_PAGE_SIZE);
+    // seed == 0 → start at page 1 (top results). Otherwise pick a deep page for freshness.
+    let mut start = if seed == 0 { 1 } else { 1 + (seed % BROWSE_PAGE_CAP) };
+
+    // If the chosen deep start yields nothing (sparse category), halve toward page 1 and retry once.
+    let mut out: Vec<WallhavenResult> = Vec::new();
+    let mut backoff = 0;
+    while out.is_empty() && backoff < 6 {
+        for i in 0..pages_needed {
+            let mut page_results = search_opts(query, "favorites", start + i, light)?;
+            if page_results.is_empty() {
+                break;
+            }
+            out.append(&mut page_results);
+            if out.len() as u32 >= count {
+                break;
+            }
+        }
+        if out.is_empty() {
+            if start == 1 {
+                break;
+            }
+            start = (start / 2).max(1);
+            backoff += 1;
+        }
+    }
+
+    // De-duplicate by id (consecutive pages of `favorites` can overlap slightly) and cap to count.
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|r| r.id.is_empty() || seen.insert(r.id.clone()));
+    out.truncate(count as usize);
+    Ok(out)
 }
 
 /// Download `result` into `category`'s cache dir, returning the local path. Skips the network if

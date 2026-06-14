@@ -85,6 +85,7 @@ fn run_daemon() {
         }))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(app_state)
         // Commands are referenced at their defining-module paths: `tauri::generate_handler!`
@@ -97,6 +98,7 @@ fn run_daemon() {
             prism::commands::wallpaper::get_thumbnails,
             prism::commands::wallpaper::preview_wallpaper,
             prism::commands::wallpaper::apply_wallpaper,
+            prism::commands::wallpaper::import_wallpapers,
             prism::commands::palette::get_preview_palette,
             prism::commands::palette::override_palette_keys,
             prism::commands::palette::extract_palette,
@@ -113,6 +115,7 @@ fn run_daemon() {
             prism::commands::rotation::get_rotation,
             prism::commands::rotation::set_rotation_interval,
             prism::commands::rotation::set_rotation_paused,
+            prism::commands::rotation::set_rotation_category,
             prism::commands::status::get_status,
             prism::commands::online::list_online_categories,
             prism::commands::online::online_source_enabled,
@@ -120,6 +123,8 @@ fn run_daemon() {
             prism::commands::online::set_online_category,
             prism::commands::online::search_online,
             prism::commands::online::download_online,
+            prism::commands::online::get_online_per_page,
+            prism::commands::online::set_online_per_page,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

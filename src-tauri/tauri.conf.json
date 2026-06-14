@@ -43,7 +43,7 @@
     "trayIcon": {
       "id": "prism-tray",
       "iconPath": "icons/tray.png",
-      "iconAsTemplate": true,
+      "iconAsTemplate": false,
       "tooltip": "Prism",
       "menuOnLeftClick": false
     }
