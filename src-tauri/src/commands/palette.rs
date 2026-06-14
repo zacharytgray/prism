@@ -9,6 +9,16 @@ use crate::dto::PaletteDto;
 use crate::palette::{self, WeightedColor};
 use crate::state::AppState;
 
+/// Return the persisted manual color locks (colors.toml key -> `#rrggbb`). The Colors editor calls
+/// this on mount so its lock toggles reflect what's actually pinned in config — otherwise it starts
+/// blank and can neither show an existing lock nor clear one (a `delete` from a blank set is a no-op
+/// once paired with the authoritative-replace in `override_palette_keys`).
+#[tauri::command]
+pub async fn get_color_locks(state: State<'_, AppState>) -> Result<HashMap<String, String>, String> {
+    let cfg = state.config.lock().map_err(|_| "config lock poisoned".to_string())?;
+    Ok(cfg.color_locks.clone())
+}
+
 /// Current preview palette from state.
 #[tauri::command]
 pub async fn get_preview_palette(state: State<'_, AppState>) -> Result<Option<PaletteDto>, String> {
@@ -37,12 +47,14 @@ pub async fn override_palette_keys(
             .ok_or_else(|| "no preview wallpaper set; call preview_wallpaper first".to_string())?
     };
 
-    // Merge the new overrides into the persistent color_locks.
+    // The editor always sends its COMPLETE desired lock set, so treat `overrides` as authoritative
+    // and REPLACE color_locks wholesale. This is what makes UNLOCKING work: a swatch the user
+    // unlocked is simply absent from `overrides` and therefore cleared. (The old merge-insert could
+    // only ever ADD locks — unlocking was a silent no-op, so e.g. a pinned accent stuck forever and
+    // every wallpaper rederived to the same color.)
     let merged_locks: HashMap<String, String> = {
         let mut cfg = state.config.lock().map_err(|_| "config lock poisoned".to_string())?;
-        for (k, v) in &overrides {
-            cfg.color_locks.insert(k.clone(), v.clone());
-        }
+        cfg.color_locks = overrides.clone();
         cfg.color_locks.clone()
     };
 

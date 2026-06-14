@@ -93,6 +93,11 @@ export function overridePaletteKeys(overrides: Record<string, string>): Promise<
   return invoke("override_palette_keys", { overrides });
 }
 
+/** Persisted manual color locks (colors.toml key -> "#rrggbb"). */
+export function getColorLocks(): Promise<Record<string, string>> {
+  return invoke("get_color_locks");
+}
+
 export function extractPalette(path: string): Promise<PaletteDto> {
   return invoke("extract_palette", { path });
 }

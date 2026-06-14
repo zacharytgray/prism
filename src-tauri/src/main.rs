@@ -100,6 +100,7 @@ fn run_daemon() {
             prism::commands::wallpaper::apply_wallpaper,
             prism::commands::wallpaper::import_wallpapers,
             prism::commands::palette::get_preview_palette,
+            prism::commands::palette::get_color_locks,
             prism::commands::palette::override_palette_keys,
             prism::commands::palette::extract_palette,
             prism::commands::apply::apply_theme,

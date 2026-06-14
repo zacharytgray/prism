@@ -14,13 +14,24 @@
    *   apply_theme            — write managed theme via full apply pipeline
    */
   import SwatchPicker from "./SwatchPicker.svelte";
-  import { overridePaletteKeys, applyWallpaper } from "../lib/ipc";
+  import { onMount } from "svelte";
+  import { overridePaletteKeys, getColorLocks, applyWallpaper } from "../lib/ipc";
   import { previewPalette, selectedWallpaper } from "../lib/stores";
   import { contrastRatio } from "../lib/color";
   import type { PaletteDto } from "../lib/types";
 
   // Local color-lock state: colors.toml key -> "#rrggbb". These are the manual overrides.
+  // Hydrated from persisted config on mount so the lock toggles reflect what's actually pinned —
+  // and, paired with the backend's authoritative-replace, so unlocking a swatch truly clears it.
   let locks = $state<Record<string, string>>({});
+
+  onMount(async () => {
+    try {
+      locks = await getColorLocks();
+    } catch {
+      /* non-fatal: fall back to an empty lock set */
+    }
+  });
   let deriving = $state(false);
   let applying = $state(false);
   let lastError = $state<string | null>(null);
