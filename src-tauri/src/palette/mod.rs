@@ -45,8 +45,10 @@ pub fn rederive_palette(
     let palette = override_::derive_palette(clusters, &anchor_locks)?;
     // 4. Resolve to hex, then layer any non-anchor post-derivation overrides.
     let resolved = palette.resolve().with_overrides(locks);
-    // 5. Validate before handing back.
-    validate_resolved(&resolved)?;
+    // 5. Validate before handing back. Lock-aware: a locked anchor bypasses contrast enforcement
+    //    (step 3 honors the user's pinned color verbatim), so its contrast must not hard-fail here
+    //    — otherwise a pinned low-contrast accent would abort every extract/preview/apply.
+    validate_resolved_with_locks(&resolved, locks)?;
     Ok(resolved)
 }
 
@@ -57,20 +59,38 @@ pub fn extract_clusters(image: &Path) -> crate::Result<Vec<WeightedColor>> {
 
 /// Validate a resolved palette: all 24 keys present + valid hex, and the two WCAG contrast
 /// constraints (fg/bg >= 4.5, accent/bg >= 3.0).
+///
+/// Strict form (no locks) — every contrast shortfall is fatal. Kept for callers/tests that derive
+/// fully-automatic palettes; production paths that honor user locks use
+/// [`validate_resolved_with_locks`].
 pub fn validate_resolved(p: &ResolvedPalette) -> crate::Result<()> {
+    validate_resolved_with_locks(p, &HashMap::new())
+}
+
+/// Lock-aware validation. Missing/invalid keys are always fatal. A contrast shortfall on an anchor
+/// the user has **locked** (`foreground`/`accent` present in `locks`) is downgraded to non-fatal:
+/// the user pinned that exact color, [`contrast::enforce_all`] deliberately left it untouched, and
+/// the UI's contrast badge already surfaces the low ratio — so aborting here would wrongly block
+/// every extract/preview/apply. A shortfall on an *unlocked* anchor stays fatal (it would mean the
+/// derivation engine emitted an out-of-spec color). Locking the background doesn't relax anything:
+/// fg/accent are still enforced against it.
+pub fn validate_resolved_with_locks(
+    p: &ResolvedPalette,
+    locks: &HashMap<String, String>,
+) -> crate::Result<()> {
     let report = validation_report(p);
     if !report.all_keys_present {
         return Err(crate::PrismError::Validation(
             "one or more colors.toml keys are missing or not valid #rrggbb".into(),
         ));
     }
-    if !report.fg_bg_ok {
+    if !report.fg_bg_ok && !locks.contains_key("foreground") {
         return Err(crate::PrismError::Validation(format!(
             "foreground/background contrast {:.2} < 4.5",
             report.fg_bg_ratio
         )));
     }
-    if !report.accent_bg_ok {
+    if !report.accent_bg_ok && !locks.contains_key("accent") {
         return Err(crate::PrismError::Validation(format!(
             "accent/background contrast {:.2} < 3.0",
             report.accent_bg_ratio
@@ -257,6 +277,59 @@ color15 = "#fadad1"
 "##;
         let p = ResolvedPalette::from_colors_toml(toml).unwrap();
         assert!(validate_resolved(&p).is_err());
+    }
+
+    #[test]
+    fn locked_anchor_downgrades_contrast_failure() {
+        // A user-pinned accent that's too low-contrast against the background must NOT abort the
+        // pipeline (regression: a locked `#e968a4` accent on a dark bg yielded 2.94 < 3.0 and the
+        // hard validation aborted every preview/apply). With the accent locked it should pass; a
+        // matching strict (unlocked) validation should still reject it.
+        let toml = r##"
+accent = "#e968a4"
+active_border_color = "#ee7fb3"
+active_tab_background = "#e968a4"
+cursor = "#e8e8ea"
+foreground = "#e8e8ea"
+background = "#4a4a4a"
+selection_foreground = "#4a4a4a"
+selection_background = "#e968a4"
+color0 = "#4a4a4a"
+color1 = "#e95678"
+color2 = "#29d398"
+color3 = "#fab795"
+color4 = "#26bbd9"
+color5 = "#ee64ac"
+color6 = "#59e3e3"
+color7 = "#e8e8ea"
+color8 = "#6c6f93"
+color9 = "#ec6a88"
+color10 = "#3fdaa4"
+color11 = "#fbc3a7"
+color12 = "#3fc4de"
+color13 = "#f075b5"
+color14 = "#6be4e6"
+color15 = "#e8e8ea"
+"##;
+        let p = ResolvedPalette::from_colors_toml(toml).unwrap();
+        // Sanity: this accent genuinely fails the strict contrast gate.
+        assert!(
+            !validation_report(&p).accent_bg_ok,
+            "test fixture must have a sub-3.0 accent/bg ratio"
+        );
+        assert!(validate_resolved(&p).is_err());
+
+        let mut locks = HashMap::new();
+        locks.insert("accent".to_string(), "#e968a4".to_string());
+        // Locked accent → the contrast shortfall is non-fatal.
+        validate_resolved_with_locks(&p, &locks).unwrap();
+
+        // But a different unlocked anchor failure (foreground) is still fatal even with accent locked.
+        let fg_fail = ResolvedPalette {
+            foreground: p.background.clone(),
+            ..p.clone()
+        };
+        assert!(validate_resolved_with_locks(&fg_fail, &locks).is_err());
     }
 
     #[test]

@@ -102,21 +102,22 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 212px 1fr;
+    grid-template-columns: var(--sidebar-w) 1fr;
   }
 
   .content {
     min-width: 0;
     min-height: 0;
     overflow: auto;
-    padding: 20px;
+    padding: var(--content-pad);
   }
 
-  /* Wallpaper section: browser + preview rail */
+  /* Wallpaper section: browser + preview rail. The rail is fluid (shrinks before it
+     collapses) so the split survives a range of tile widths instead of snapping. */
   .wallpaper-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 340px;
-    gap: 18px;
+    grid-template-columns: minmax(0, 1fr) clamp(264px, 30%, 340px);
+    gap: clamp(12px, 1.6vw, 18px);
     height: 100%;
     min-height: 0;
   }
@@ -135,9 +136,17 @@
     margin: 0 auto;
   }
 
-  @media (max-width: 980px) {
+  /* Too narrow to keep the rail beside the grid: stack with the preview on top (so it
+     stays visible) and let the browser fill the rest with its own internal scroll. */
+  @media (max-width: 720px) {
     .wallpaper-grid {
       grid-template-columns: 1fr;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .wallpaper-side {
+      order: -1;
+      overflow: visible;
     }
   }
 </style>

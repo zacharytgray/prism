@@ -171,4 +171,28 @@
     background: var(--danger-soft);
     color: var(--danger);
   }
+
+  /* Narrow tiles: tighten the bar so the brand, mode toggle and window controls keep
+     fitting on one row instead of overflowing/clipping. */
+  @media (max-width: 560px) {
+    .titlebar {
+      gap: 8px;
+      padding: 0 8px 0 12px;
+    }
+
+    .mode-btn {
+      padding: 4px 9px;
+    }
+  }
+
+  @media (max-width: 440px) {
+    .name {
+      display: none; /* keep the prism logo, drop the wordmark */
+    }
+
+    .mode-btn {
+      padding: 4px 7px;
+      font-size: 0.74rem;
+    }
+  }
 </style>

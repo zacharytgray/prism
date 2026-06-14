@@ -50,6 +50,12 @@
   --radius-xs: 6px;
   --gap: 14px;
 
+  /* Responsive layout tokens (stepped down by the @media blocks at the foot of this file).
+     Components consume these instead of hardcoding spacing/widths, so the app rescales when
+     Hyprland tiles it into a smaller cell — see the "Responsive scaling" section below. */
+  --content-pad: 20px; /* padding around the main content router */
+  --sidebar-w: 212px;  /* left nav rail; collapses to an icon-only rail when narrow */
+
   /* Type */
   --font: "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Code", ui-monospace, "SF Mono", monospace;
@@ -296,5 +302,36 @@ input[type="range"]:disabled {
   }
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* ── Responsive scaling (Hyprland tiling) ──────────────────────────────────────
+   Prism is a single window, so the viewport IS the tile. As Hyprland shrinks the
+   tile we step the shared spacing tokens down and (below ~760px) collapse the
+   sidebar to an icon rail; components key their own layout off the same breakpoints
+   (Sidebar hides labels, App stacks the wallpaper preview). Growing the window is
+   handled by the panels' max-widths, so wide tiles/ultrawides stay readable. */
+
+/* Snug — roughly a half-monitor or quarter-screen tile. */
+@media (max-width: 760px) {
+  :root {
+    --content-pad: 14px;
+    --sidebar-w: 56px; /* icon-only rail; Sidebar drops its labels at this width */
+    --gap: 11px;
+  }
+}
+
+/* Tight — narrow columns (e.g. a third of an ultrawide, or a portrait half). */
+@media (max-width: 460px) {
+  :root {
+    --content-pad: 10px;
+    --gap: 9px;
+  }
+}
+
+/* Short — claw back vertical rhythm when the tile is wide but not tall. */
+@media (max-height: 600px) {
+  :root {
+    --gap: 10px;
   }
 }

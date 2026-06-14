@@ -63,6 +63,7 @@
           class="nav-item"
           class:active={section === item.id}
           onclick={() => (section = item.id)}
+          title={item.label}
           aria-current={section === item.id ? "page" : undefined}
         >
           <svg
@@ -193,5 +194,34 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* Icon-only rail: matches the --sidebar-w step-down in app.css. Labels are dropped
+     and icons centered so the nav stays usable when Hyprland tiles Prism narrow.
+     The button title="" attributes keep each item discoverable on hover. */
+  @media (max-width: 760px) {
+    .sidebar {
+      padding: 12px 6px;
+    }
+
+    .nav-item {
+      justify-content: center;
+      gap: 0;
+      padding: 9px 0;
+    }
+
+    .nav-label {
+      display: none;
+    }
+
+    .cap {
+      justify-content: center;
+      gap: 0;
+      padding: 8px 0;
+    }
+
+    .cap-label {
+      display: none;
+    }
   }
 </style>

@@ -257,6 +257,9 @@
     position: relative;
     width: 100%;
     aspect-ratio: 16 / 9;
+    /* Cap the height so that when the preview stacks on top of the browser (narrow tiles)
+       or the tile is short, the image can't push the controls off-screen. */
+    max-height: 46vh;
     border-radius: var(--radius-sm);
     overflow: hidden;
     background: var(--surface-2);

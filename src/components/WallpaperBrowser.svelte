@@ -754,6 +754,13 @@
     gap: 8px;
   }
 
+  /* Tight tiles: smaller thumbnails keep at least two per row instead of one giant column. */
+  @media (max-width: 460px) {
+    .grid {
+      grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    }
+  }
+
   .thumb-wrap {
     position: relative;
     border-radius: var(--radius-sm);

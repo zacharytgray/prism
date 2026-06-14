@@ -29,7 +29,7 @@ use crate::config::{LookNFeel, PrismConfig};
 use crate::dto::ApplyResult;
 use crate::notify::{notify, NotifyUrgency};
 use crate::omarchy::{OmarchyCapability, OmarchyEnv};
-use crate::palette::{validate_resolved, ResolvedPalette};
+use crate::palette::{validate_resolved_with_locks, ResolvedPalette};
 use crate::scope_guard::ScopeGuard;
 use crate::theme::expand::expand_all;
 use crate::theme::looknfeel::inject_into;
@@ -94,7 +94,10 @@ pub fn apply(params: ApplyParams<'_>, cfg: &mut PrismConfig) -> crate::Result<Ap
     }
 
     // ── 1. Validate ─────────────────────────────────────────────────────────────── (nothing written before this)
-    if let Err(e) = validate_resolved(palette) {
+    // Lock-aware: a user-pinned anchor (color_locks) bypasses contrast enforcement upstream, so its
+    // contrast shortfall must stay non-fatal here too — otherwise applying a pinned low-contrast
+    // color would be impossible.
+    if let Err(e) = validate_resolved_with_locks(palette, &cfg.color_locks) {
         notify(
             NotifyUrgency::Critical,
             "Prism: theme not applied",
