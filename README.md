@@ -1,11 +1,13 @@
 # Prism
 
-Wallpaper-driven dynamic theming + visual theme editor for **Omarchy** (Arch Linux + Hyprland).
+> ### The last Omarchy theme — and wallpaper manager — you'll ever need.
 
-Working title: "Universal Theme". Codename: **Prism**.
+Because it isn't a theme. Prism turns **any wallpaper** into a complete, contrast-safe Omarchy
+theme — foreground, background, and accent all WCAG-checked — and it's the wallpaper browser,
+downloader, organizer, and scheduler that feeds it. Set it up once and stop hunting for themes.
 
-Prism is a Tauri v2 desktop app (Rust backend + Svelte/TypeScript frontend) plus a matching CLI,
-shipped as a single binary. It:
+For **Omarchy** (Arch Linux + Hyprland). Prism is a Tauri v2 desktop app (Rust backend +
+Svelte/TypeScript frontend) plus a matching CLI, shipped as a single binary. It:
 
 1. Browses and cycles wallpapers from **local folders or an online source (Wallhaven, keyless)**,
    and on **Apply** sets the wallpaper *and* recolors the managed Omarchy theme by extracting a

@@ -2,7 +2,7 @@
 name = "prism"
 version = "0.1.0"
 edition = "2021"
-description = "Wallpaper-driven dynamic theming + visual theme editor for Omarchy"
+description = "The last Omarchy theme (and wallpaper manager) you'll ever need — turn any wallpaper into a complete, contrast-safe theme."
 authors = ["Prism"]
 license = "MIT"
 repository = "https://github.com/zacharytgray/prism"

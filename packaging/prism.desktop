@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Prism
-GenericName=Theme Manager
-Comment=Wallpaper-driven dynamic theming + visual theme editor for Omarchy
+GenericName=Theme & Wallpaper Manager
+Comment=Turn any wallpaper into a complete Omarchy theme — built-in wallpaper manager + dynamic theming
 # `prism open` shows the window if the daemon is running, otherwise starts the daemon (tray icon)
 # and opens the window. This is the launcher entry — picked up by walker and other app menus.
 Exec=prism open

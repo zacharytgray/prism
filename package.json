@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Wallpaper-driven dynamic theming + visual theme editor for Omarchy (Hyprland).",
+  "description": "The last Omarchy theme (and wallpaper manager) you'll ever need — turn any wallpaper into a complete, contrast-safe theme.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

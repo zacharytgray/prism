@@ -2,7 +2,7 @@
 pkgname=prism
 pkgver=0.1.0
 pkgrel=1
-pkgdesc="Wallpaper-driven dynamic theming + visual theme editor for Omarchy (Hyprland)"
+pkgdesc="The last Omarchy theme (and wallpaper manager) you'll ever need"
 arch=('x86_64')
 url="https://github.com/zacharytgray/prism"
 license=('MIT')
